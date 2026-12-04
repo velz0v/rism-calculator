@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>RISM Calculator</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0d0d0f;
+      --surface: #1a1a1e;
+      --surface2: #252529;
+      --text: #f2f2f7;
+      --hint: #8e8e93;
+      --accent: #30d158;
+      --accent-dim: #1a9e3f;
+      --op: #2c2c2e;
+      --danger: #ff453a;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      padding: calc(12px + var(--safe-top)) 14px calc(14px + var(--safe-bottom));
+      max-width: 420px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .brand {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+
+    .brand span { color: var(--hint); font-weight: 400; }
+
+    .disp {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 10px;
+      min-height: 88px;
+      text-align: right;
+      overflow: hidden;
+      border: 1px solid rgba(48, 209, 88, 0.12);
+    }
+
+    .expr {
+      font-size: 14px;
+      color: var(--hint);
+      min-height: 18px;
+      word-break: break-all;
+      margin-bottom: 4px;
+    }
+
+    .res {
+      font-size: 36px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      word-break: break-all;
+      line-height: 1.15;
+      color: var(--text);
+    }
+
+    .hist {
+      font-size: 12px;
+      color: var(--hint);
+      max-height: 52px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      line-height: 1.35;
+      padding: 0 4px;
+    }
+
+    .hist div { opacity: 0.85; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      flex: 1;
+      align-content: end;
+    }
+
+    button {
+      border: 0;
+      border-radius: 14px;
+      height: 56px;
+      font-size: 22px;
+      font-weight: 500;
+      background: var(--surface2);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.12s ease, opacity 0.1s;
+      -webkit-appearance: none;
+    }
+
+    button:active {
+      transform: scale(0.94);
+      opacity: 0.9;
+    }
+
+    .fn {
+      color: var(--accent);
+      font-size: 18px;
+      background: var(--surface);
+    }
+
+    .op {
+      background: var(--op);
+      color: var(--accent);
+      font-size: 24px;
+    }
+
+    .eq {
+      background: var(--accent);
+      color: #000;
+      font-weight: 700;
+      grid-column: span 2;
+    }
+
+    .eq:active { background: var(--accent-dim); }
+
+    /* Telegram theme overrides when available */
+    body.tg-light {
+      --bg: var(--tg-theme-bg-color, #f2f2f7);
+      --surface: var(--tg-theme-secondary-bg-color, #fff);
+      --surface2: #e5e5ea;
+      --text: var(--tg-theme-text-color, #000);
+      --hint: var(--tg-theme-hint-color, #8e8e93);
+      --op: #d1d1d6;
+    }
+
+    @media (min-height: 700px) {
+      button { height: 62px; }
+      .res { font-size: 40px; }
+    }
+
+    @media (max-height: 560px) {
+      button { height: 48px; font-size: 18px; }
+      .disp { min-height: 72px; padding: 12px 14px; }
+      .res { font-size: 28px; }
+      .grid { gap: 7px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">RISM <span>Calculator</span></div>
+  </div>
+
+  <div class="disp">
+    <div class="expr" id="e"></div>
+    <div class="res" id="r">0</div>
+  </div>
+  <div class="hist" id="h"></div>
+  <div class="grid" id="g"></div>
+
+  <script>
+  (function () {
+    // --- Telegram WebApp ---
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try {
+        if (tg.setHeaderColor) tg.setHeaderColor("#0d0d0f");
+        if (tg.setBackgroundColor) tg.setBackgroundColor("#0d0d0f");
+      } catch (_) {}
+      // Apply light theme only if Telegram is in light mode
+      if (tg.colorScheme === "light") {
+        document.body.classList.add("tg-light");
+      }
+      tg.onEvent && tg.onEvent("themeChanged", function () {
+        document.body.classList.toggle("tg-light", tg.colorScheme === "light");
+      });
+    }
+
+    // --- Calculator (same logic as original widget) ---
+    var LABELS = ["C", "⌫", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "(", ")", "0", ".", "±", "="];
+    var CLS = {
+      C: "fn", "⌫": "fn", "%": "fn", "÷": "op", "×": "op", "−": "op", "+": "op",
+      "(": "fn", ")": "fn", "±": "fn", ".": "fn", "=": "eq"
+    };
+
+    var g = document.getElementById("g");
+    var e = document.getElementById("e");
+    var r = document.getElementById("r");
+    var h = document.getElementById("h");
+
+    var expr = "";
+    var disp = "0";
+    var justEq = false;
+    var hist = [];
+
+    try {
+      hist = JSON.parse(localStorage.getItem("rism_ch") || "[]");
+    } catch (x) {}
+
+    function sh() {
+      h.innerHTML = hist.slice(0, 3).map(function (x) {
+        return "<div>" + x + "</div>";
+      }).join("");
+    }
+    sh();
+
+    LABELS.forEach(function (t) {
+      var b = document.createElement("button");
+      b.textContent = t;
+      if (CLS[t]) b.className = CLS[t];
+      if (t === "=") b.style.gridColumn = "span 2";
+      b.onclick = function () { tap(t); };
+      g.appendChild(b);
+    });
+
+    function haptic() {
+      try {
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
+      } catch (_) {}
+    }
+
+    function tap(t) {
+      haptic();
+      if (t === "C") {
+        expr = "";
+        disp = "0";
+        justEq = false;
+      } else if (t === "⌫") {
+        if (justEq) {
+          expr = "";
+          disp = "0";
+          justEq = false;
+        } else if (disp.length > 1) {
+          disp = disp.slice(0, -1);
+        } else {
+          disp = "0";
+        }
+      } else if (t === "±") {
+        if (disp !== "0") {
+          disp = disp.charAt(0) === "-" ? disp.slice(1) : "-" + disp;
+        }
+      } else if (t === "%") {
+        var n = parseFloat(disp);
+        if (!isNaN(n)) disp = String(+(n / 100).toPrecision(12));
+      } else if (t === "(") {
+        if (justEq) {
+          expr = "";
+          disp = "0";
+          justEq = false;
+        }
+        if (disp !== "0") {
+          expr += disp + "×";
+          disp = "0";
+        }
+        expr += "(";
+      } else if (t === ")") {
+        expr += disp + ")";
+        disp = "0";
+      } else if (t === "=") {
+        var full = expr + disp;
+        var v = calc(full);
+        if (v !== null) {
+          hist.unshift(full + " = " + v);
+          if (hist.length > 8) hist.pop();
+          try {
+            localStorage.setItem("rism_ch", JSON.stringify(hist));
+          } catch (x) {}
+          sh();
+          expr = "";
+          disp = v;
+          justEq = true;
+          try {
+            if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+          } catch (_) {}
+        }
+      } else if ("÷×−+".indexOf(t) >= 0) {
+        if (justEq) {
+          expr = disp;
+          justEq = false;
+        } else {
+          expr += disp;
+        }
+        expr += t;
+        disp = "0";
+      } else if (t === ".") {
+        if (justEq) {
+          disp = "0.";
+          justEq = false;
+          expr = "";
+        } else if (disp.indexOf(".") < 0) {
+          disp += ".";
+        }
+      } else {
+        if (justEq) {
+          disp = t;
+          justEq = false;
+          expr = "";
+        } else if (disp === "0") {
+          disp = t;
+        } else if (disp === "-0") {
+          disp = "-" + t;
+        } else {
+          disp += t;
+        }
+      }
+      e.textContent = expr;
+      r.textContent = disp;
+    }
+
+    function calc(s) {
+      s = s.replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-");
+      try {
+        var t = tokenize(s);
+        if (!t) return null;
+        var v = parseExpr(t);
+        if (t.i < t.toks.length) return null;
+        if (!isFinite(v)) return null;
+        return String(Math.round(v * 1e12) / 1e12);
+      } catch (x) {
+        return null;
+      }
+    }
+
+    function tokenize(s) {
+      var toks = [];
+      var i = 0;
+      while (i < s.length) {
+        var c = s.charAt(i);
+        if (c === " ") {
+          i++;
+          continue;
+        }
+        if ("+-*/()".indexOf(c) >= 0) {
+          toks.push(c);
+          i++;
+          continue;
+        }
+        if (/[\d.]/.test(c)) {
+          var n = "";
+          while (i < s.length && /[\d.]/.test(s.charAt(i))) {
+            n += s.charAt(i);
+            i++;
+          }
+          if ((n.match(/\./g) || []).length > 1) return null;
+          toks.push(parseFloat(n));
+          continue;
+        }
+        return null;
+      }
+      return { toks: toks, i: 0 };
+    }
+
+    function parseExpr(t) {
+      var v = parseTerm(t);
+      while (t.i < t.toks.length && (t.toks[t.i] === "+" || t.toks[t.i] === "-")) {
+        var op = t.toks[t.i++];
+        var rv = parseTerm(t);
+        v = op === "+" ? v + rv : v - rv;
+      }
+      return v;
+    }
+
+    function parseTerm(t) {
+      var v = parseFact(t);
+      while (t.i < t.toks.length && (t.toks[t.i] === "*" || t.toks[t.i] === "/")) {
+        var op = t.toks[t.i++];
+        var rv = parseFact(t);
+        if (op === "/" && rv === 0) throw 0;
+        v = op === "*" ? v * rv : v / rv;
+      }
+      return v;
+    }
+
+    function parseFact(t) {
+      if (t.i >= t.toks.length) throw 0;
+      var x = t.toks[t.i];
+      if (x === "+") {
+        t.i++;
+        return parseFact(t);
+      }
+      if (x === "-") {
+        t.i++;
+        return -parseFact(t);
+      }
+      if (x === "(") {
+        t.i++;
+        var v = parseExpr(t);
+        if (t.toks[t.i++] !== ")") throw 0;
+        return v;
+      }
+      if (typeof x === "number") {
+        t.i++;
+        return x;
+      }
+      throw 0;
+    }
+  })();
+  </script>
+</body>
+</html>
